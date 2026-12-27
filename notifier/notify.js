@@ -62,6 +62,16 @@ async function send(fid, members, tokensByUid, uids, kind, title, body, hash, ta
   const nextDay = new Date(M.today + 'T12:00:00Z'); nextDay.setUTCDate(nextDay.getUTCDate() + 1);
   const monthEnd = nextDay.getUTCDate() === 1;
   const winNow = M.hour >= 21 && (M.weekday === 6 || monthEnd) && state.winDay !== M.today;
+  // Citas de mañana: un aviso la tarde de antes
+  const calNow = M.hour >= 20 && state.calDay !== M.today;
+  const tomorrow = nextDay.toISOString().slice(0, 10), tmd = tomorrow.slice(5), leapless = nextDay.getUTCFullYear() % 4 !== 0;
+  const sameDay = md => !!md && (md === '02-29' && leapless ? '02-28' : md) === tmd;
+  const isTomorrow = e => { // la misma regla que occursOn en public/app.js
+    if (!e.date || tomorrow < e.date || (e.skip || []).includes(tomorrow)) return false;
+    if (e.rep === 'week') return (!e.until || tomorrow <= e.until) && (e.days || []).includes((nextDay.getUTCDay() + 6) % 7);
+    if (e.rep === 'year') return sameDay(e.date.slice(5));
+    return e.date === tomorrow; // un viaje de varios días solo avisa la víspera
+  };
   const welcomed = new Set(state.welcomed || []); // móviles que ya han recibido el aviso de bienvenida
   let sent = 0;
 
@@ -127,6 +137,18 @@ async function send(fid, members, tokensByUid, uids, kind, title, body, hash, ta
       if (!some.empty) sent += await send(fid, members, tokensByUid, people, 'win', monthEnd ? '¡Ya hay ganador del mes!' : '¡Ya hay ganador de la semana!', 'Abre la app para ver quién ha ganado.', 'tareas', 'win');
     }
 
+    if (calNow) {
+      const evs = (await db.collection(`families/${fid}/events`).get()).docs.map(d => d.data()).filter(isTomorrow).sort((a, b) => (a.time || '').localeCompare(b.time || ''));
+      const bds = [...new Set(Object.values(members).filter(m => sameDay(m.bday)).map(m => m.name))];
+      for (const u of people) {
+        // Si la cita es de alguien sin móvil (un perfil), se avisa a todos
+        const mine = evs.filter(e => { const w = (e.who || []).filter(id => members[id]); return !w.length || w.includes(u) || w.some(id => id.startsWith('p_')); })
+          .map(e => { const w = (e.who || []).filter(id => members[id] && id !== u).map(name); return `${e.time ? e.time + ' ' : ''}${e.title}${w.length ? ` (${w.join(', ')})` : ''}`; });
+        const l = [...bds.filter(n => n !== members[u].name).map(n => `Cumpleaños de ${n}`), ...mine];
+        if (l.length) sent += await send(fid, members, tokensByUid, [u], 'cal', l.length === 1 ? 'Mañana' : `Mañana, ${l.length} cosas`, l.join(' · '), 'agenda', 'cal');
+      }
+    }
+
     // Recordatorio diario
     if (remindNow) {
       for (const u of people) {
@@ -141,6 +163,6 @@ async function send(fid, members, tokensByUid, uids, kind, title, body, hash, ta
     }
   }
 
-  await stateRef.set({ lastRun: now, ...(remindNow ? { remindDay: M.today } : { remindDay: state.remindDay || '' }), winDay: winNow ? M.today : state.winDay || '', welcomed: [...welcomed].slice(-100) });
+  await stateRef.set({ lastRun: now, ...(remindNow ? { remindDay: M.today } : { remindDay: state.remindDay || '' }), calDay: calNow ? M.today : state.calDay || '', winDay: winNow ? M.today : state.winDay || '', welcomed: [...welcomed].slice(-100) });
   console.log(`Avisos enviados: ${sent}`);
 })().catch(e => { console.error('Error al enviar los avisos:', e.code || e.name || 'desconocido'); process.exit(1); });
