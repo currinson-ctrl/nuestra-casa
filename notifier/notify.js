@@ -1,5 +1,6 @@
 // Envía los avisos push de "Nuestra casa". Lo ejecuta GitHub Actions cada 10 minutos.
 // Necesita la variable FIREBASE_SERVICE_ACCOUNT con el JSON de la cuenta de servicio.
+const { createHash } = require('crypto');
 const admin = require('firebase-admin');
 
 // Los registros de este repositorio son públicos: nunca se escribe en ellos la clave ni datos de la familia.
@@ -61,6 +62,7 @@ async function send(fid, members, tokensByUid, uids, kind, title, body, hash, ta
   const nextDay = new Date(M.today + 'T12:00:00Z'); nextDay.setUTCDate(nextDay.getUTCDate() + 1);
   const monthEnd = nextDay.getUTCDate() === 1;
   const winNow = M.hour >= 21 && (M.weekday === 6 || monthEnd) && state.winDay !== M.today;
+  const welcomed = new Set(state.welcomed || []); // móviles que ya han recibido el aviso de bienvenida
   let sent = 0;
 
   const fams = await db.collection('families').get();
@@ -73,6 +75,14 @@ async function send(fid, members, tokensByUid, uids, kind, title, body, hash, ta
     if (!Object.keys(tokensByUid).length) continue;
     const name = id => id === 'app' ? 'Nuestra casa' : (members[id] && members[id].name) || 'Alguien';
     const people = Object.keys(members).filter(id => !id.startsWith('p_'));
+
+    // Bienvenida: confirma en cada móvil nuevo que los avisos funcionan
+    for (const [u, list] of Object.entries(tokensByUid)) for (const d of list) {
+      const h = createHash('sha256').update(d.id).digest('hex').slice(0, 16);
+      if (welcomed.has(h) || !members[u]) continue;
+      const ok = await send(fid, { [u]: { name: members[u].name } }, { [u]: [d] }, [u], 'hola', 'Avisos activados', `¡Hola, ${name(u)}! Este móvil ya recibe los avisos de casa.`, 'familia', 'hola');
+      if (ok) { welcomed.add(h); sent += ok; }
+    }
 
     // Chat: un aviso por persona con lo que no ha escrito ella
     const msgs = (await db.collection(`families/${fid}/chat`).where('ts', '>', since).where('ts', '<=', now).get()).docs.map(d => d.data()).filter(m => m.sys !== 'win').sort((a, b) => a.ts - b.ts); // el ganador tiene su propio aviso, sin desvelar el nombre
@@ -131,6 +141,6 @@ async function send(fid, members, tokensByUid, uids, kind, title, body, hash, ta
     }
   }
 
-  await stateRef.set({ lastRun: now, ...(remindNow ? { remindDay: M.today } : { remindDay: state.remindDay || '' }), winDay: winNow ? M.today : state.winDay || '' });
+  await stateRef.set({ lastRun: now, ...(remindNow ? { remindDay: M.today } : { remindDay: state.remindDay || '' }), winDay: winNow ? M.today : state.winDay || '', welcomed: [...welcomed].slice(-100) });
   console.log(`Avisos enviados: ${sent}`);
 })().catch(e => { console.error('Error al enviar los avisos:', e.code || e.name || 'desconocido'); process.exit(1); });
