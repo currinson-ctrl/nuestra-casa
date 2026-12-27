@@ -101,7 +101,7 @@ async function send(fid, members, tokensByUid, uids, kind, title, body, hash, ta
       if (!mine.length) continue;
       const last = mine[mine.length - 1];
       const title = mine.length === 1 ? name(last.by) : `${mine.length} mensajes nuevos`;
-      const text = (last.poll ? 'Votación: ' : '') + last.text;
+      const text = last.photo ? `📷 ${last.text || 'Foto'}` : (last.poll ? 'Votación: ' : '') + last.text;
       const body = mine.length === 1 ? text : `${name(last.by)}: ${text}`;
       sent += await send(fid, members, tokensByUid, [u], 'chat', title, body, 'chat', 'chat');
     }
