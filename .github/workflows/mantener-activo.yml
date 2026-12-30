@@ -1,9 +1,6 @@
-# GitHub pausa las tareas programadas si el repositorio pasa 60 días sin cambios.
-# Esto hace un pequeño cambio cada mes para que los avisos no se paren.
+# Ya no hace falta: no queda ninguna tarea programada en GitHub. Solo se lanza a mano.
 name: Mantener activo
 on:
-  schedule:
-    - cron: '0 9 1 * *'
   workflow_dispatch:
 permissions:
   contents: write

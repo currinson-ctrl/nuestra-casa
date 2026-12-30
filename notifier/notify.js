@@ -1,4 +1,4 @@
-// Envía los avisos push de "Nuestra casa". Lo ejecuta GitHub Actions cada 10 minutos.
+// Envía los avisos push de "Nuestra casa". De reserva: los envía Google Apps Script cada 5 minutos; esto solo se lanza a mano.
 // Necesita la variable FIREBASE_SERVICE_ACCOUNT con el JSON de la cuenta de servicio.
 const { createHash } = require('crypto');
 const admin = require('firebase-admin');
@@ -56,6 +56,7 @@ async function send(fid, members, tokensByUid, uids, kind, title, body, hash, ta
   const state = (await stateRef.get()).data() || {};
   const now = Date.now();
   const since = state.lastRun || now - 15 * 60 * 1000;
+  console.log(state.lastRun ? `Última revisión: hace ${((now - state.lastRun) / 60000).toFixed(1)} min` : 'Primera revisión');
   const M = madrid();
   const remindNow = M.hour >= REMINDER_HOUR && state.remindDay !== M.today;
   // Ganadores: domingo y último día del mes a las 21:00 (igual que CLOSE_HOUR en public/app.js)

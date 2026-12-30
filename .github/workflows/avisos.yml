@@ -1,7 +1,7 @@
 name: Avisos
+# Los avisos los envía ahora un programa de Google Apps Script cada 5 minutos.
+# Este flujo queda de reserva: solo se lanza a mano.
 on:
-  schedule:
-    - cron: '3-59/10 * * * *'
   workflow_dispatch:
 permissions:
   contents: read
