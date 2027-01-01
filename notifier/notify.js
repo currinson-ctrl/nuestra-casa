@@ -95,6 +95,13 @@ async function send(fid, members, tokensByUid, uids, kind, title, body, hash, ta
       if (ok) { welcomed.add(h); sent += ok; }
     }
 
+    // Ubicación: la pregunta le llega al hijo, y lo que él manda, a los adultos. Aquí nunca se escribe el sitio
+    const recent = async c => (await db.collection(`families/${fid}/${c}`).where('ts', '>', since).where('ts', '<=', now).get()).docs.map(d => ({ ...d.data(), id: d.id }));
+    const asked = await recent('asks'), placed = await recent('places');
+    for (const a of asked) if (!placed.some(p => p.id === a.id && p.ts > a.ts)) sent += await send(fid, members, tokensByUid, [a.id], 'ask', '¿Dónde estás?', `${name(a.by)} quiere saberlo. Toca aquí y pulsa «Mandar mi ubicación».`, 'mapa', 'ask');
+    const adults = people.filter(u => u === f.data().owner || members[u].adult === true);
+    for (const p of placed) if (!p.auto && members[p.id]) sent += await send(fid, members, tokensByUid, adults.filter(u => u !== p.id), 'loc', `${name(p.id)} ha mandado su ubicación`, 'Toca para verla en el mapa.', 'mapa', `loc-${p.id}`);
+
     // Chat: un aviso por persona con lo que no ha escrito ella
     const msgs = (await db.collection(`families/${fid}/chat`).where('ts', '>', since).where('ts', '<=', now).get()).docs.map(d => d.data()).filter(m => m.sys !== 'win').sort((a, b) => a.ts - b.ts); // el ganador tiene su propio aviso, sin desvelar el nombre
     for (const u of people) {
